@@ -13,17 +13,59 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import com.BabyOPS.lifecalander.ui.theme.LifeCalanderTheme
 import java.time.LocalDate
+import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Date engine
+        // Notification permission (Android 13+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            requestPermissions(
+                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                1001
+            )
+        }
+
+        // Automation
+        scheduleDailyWorker()
+
+        // Initial wallpaper update
+        updateWallpaper()
+
+        // UI
+        setContent {
+            LifeCalanderTheme {
+
+                SettingsScreen(
+                    onRefreshWallpaper = {
+                        updateWallpaper()
+                    }
+                )
+
+                val todayKey = LocalDate.now().toString()
+                val todayRating = RatingStore.getRating(this@MainActivity, todayKey)
+
+                if (todayRating == 0) {
+                    RatingDialog { selected ->
+                        RatingStore.setRating(this@MainActivity, todayKey, selected)
+                        updateWallpaper()
+                    }
+                }
+            }
+        }
+    }
+
+    /** Single source of truth for wallpaper updates */
+    private fun updateWallpaper() {
         val startDate = DateEngine.getOrCreateStartDate(this)
-        val totalDays = 100
+        val totalDays = UserPreferences.getTotalDays(this)
 
         val today = LocalDate.now()
         val ratingsMap = mutableMapOf<Int, Int>()
@@ -34,14 +76,18 @@ class MainActivity : ComponentActivity() {
             ratingsMap[i] = RatingStore.getRating(this, date.toString())
         }
 
-        // Render wallpaper
+        val palette = when (UserPreferences.getPalette(this)) {
+            "classic" -> ColorPalettes.classic
+            else -> ColorPalettes.slate
+        }
+
         val metrics = resources.displayMetrics
         val bitmap = WallpaperRenderer.generateBitmap(
             metrics.widthPixels,
             metrics.heightPixels,
             totalDays,
             ratingsMap,
-            ColorPalettes.slate
+            palette
         )
 
         val wallpaperManager = WallpaperManager.getInstance(this)
@@ -53,32 +99,31 @@ class MainActivity : ComponentActivity() {
                 WallpaperManager.FLAG_LOCK
             )
         }
+    }
 
-        // Minimal UI + rating prompt
-        setContent {
-            LifeCalanderTheme {
-                val todayKey = today.toString()
-                val todayRating = RatingStore.getRating(this@MainActivity, todayKey)
+    private fun scheduleDailyWorker() {
+        if (!UserPreferences.isAutomationEnabled(this)) return
 
-                if (todayRating == 0) {
-                    RatingDialog { selected ->
-                        RatingStore.setRating(this@MainActivity, todayKey, selected)
-                        recreate()
-                    }
-                }
-            }
-        }
+        val workRequest =
+            PeriodicWorkRequestBuilder<DailyWallpaperWorker>(
+                1, TimeUnit.DAYS
+            ).build()
+
+        WorkManager.getInstance(this)
+            .enqueueUniquePeriodicWork(
+                "LifeCalendarDailyWork",
+                ExistingPeriodicWorkPolicy.KEEP,
+                workRequest
+            )
     }
 }
 
-/* ---------------------------------------------------------
-   RATING DIALOG (THIS WAS MISSING — NOW FIXED)
-   --------------------------------------------------------- */
+/* ---------------- Rating Dialog ---------------- */
 
 @Composable
 fun RatingDialog(onSelect: (Int) -> Unit) {
     AlertDialog(
-        onDismissRequest = {}, // force user to choose
+        onDismissRequest = {},
         title = { Text("How was your day?") },
         text = {
             Row {
