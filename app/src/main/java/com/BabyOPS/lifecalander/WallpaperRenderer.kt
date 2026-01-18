@@ -2,7 +2,6 @@ package com.BabyOPS.lifecalander
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import kotlin.math.ceil
 import kotlin.math.min
@@ -15,36 +14,28 @@ object WallpaperRenderer {
         totalUnits: Int,
         ratings: Map<Int, Int>,
         palette: ColorPalette
-    ): Bitmap
+    ): Bitmap {
 
-
-    {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
-        canvas.drawColor(Color.BLACK)
+        // BACKGROUND — MUST COME FROM PALETTE
+        canvas.drawColor(palette.background)
 
-        val totalUnits = 100   // temporary, will become 365
         val aspectRatio = width.toFloat() / height.toFloat()
-
-        // Decide columns based on screen shape
-        val columns = when {
-            aspectRatio > 0.7f -> 14
-            else -> 10
-        }
-
+        val columns = if (aspectRatio > 0.7f) 14 else 10
         val rows = ceil(totalUnits / columns.toFloat()).toInt()
 
-        val safePadding = width * 0.08f
-        val availableWidth = width - safePadding * 2
-        val availableHeight = height - safePadding * 2
+        val padding = width * 0.08f
+        val availableWidth = width - padding * 2
+        val availableHeight = height - padding * 2
 
         val cellSize = min(
             availableWidth / columns,
             availableHeight / rows
         )
 
-        val radius = cellSize * 0.30f
+        val radius = cellSize * 0.35f
         val spacing = cellSize
 
         val gridWidth = columns * spacing
@@ -55,9 +46,7 @@ object WallpaperRenderer {
 
         val paint = Paint().apply {
             isAntiAlias = true
-            style = Paint.Style.STROKE
             strokeWidth = radius * 0.15f
-            color = Color.WHITE
         }
 
         for (i in 0 until totalUnits) {
@@ -69,18 +58,18 @@ object WallpaperRenderer {
 
             val rating = ratings[i] ?: 0
 
+            // Filled circle (rated day)
             if (rating > 0) {
                 paint.style = Paint.Style.FILL
-                paint.color = RatingColors.colorFor(rating)
+                paint.color = palette.ratings[rating] ?: palette.outline
                 canvas.drawCircle(cx, cy, radius, paint)
             }
 
-
+            // Outline circle
             paint.style = Paint.Style.STROKE
-            paint.color = Color.WHITE
+            paint.color = palette.outline
             canvas.drawCircle(cx, cy, radius, paint)
         }
-
 
         return bitmap
     }

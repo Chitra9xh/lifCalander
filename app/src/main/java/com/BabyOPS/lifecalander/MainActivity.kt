@@ -39,6 +39,10 @@ class MainActivity : ComponentActivity() {
         // Initial wallpaper update
         updateWallpaper()
 
+        val openRatingFromNotification =
+            intent?.getBooleanExtra("OPEN_RATING", false) == true
+
+
         // UI
         setContent {
             LifeCalanderTheme {
@@ -52,7 +56,7 @@ class MainActivity : ComponentActivity() {
                 val todayKey = LocalDate.now().toString()
                 val todayRating = RatingStore.getRating(this@MainActivity, todayKey)
 
-                if (todayRating == 0) {
+                if (todayRating == 0 || openRatingFromNotification) {
                     RatingDialog { selected ->
                         RatingStore.setRating(this@MainActivity, todayKey, selected)
                         updateWallpaper()
@@ -60,6 +64,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+
+        intent?.removeExtra("OPEN_RATING")
+
     }
 
     /** Single source of truth for wallpaper updates */

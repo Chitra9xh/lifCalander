@@ -1,8 +1,11 @@
 package com.BabyOPS.lifecalander
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.WallpaperManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -19,7 +22,7 @@ class DailyWallpaperWorker(
 
         // --- Date logic ---
         val startDate = DateEngine.getOrCreateStartDate(applicationContext)
-        val totalDays = 100
+        val totalDays = UserPreferences.getTotalDays(applicationContext)
 
         val today = LocalDate.now()
         val ratingsMap = mutableMapOf<Int, Int>()
@@ -31,6 +34,12 @@ class DailyWallpaperWorker(
                 RatingStore.getRating(applicationContext, date.toString())
         }
 
+        // --- Palette ---
+        val palette = when (UserPreferences.getPalette(applicationContext)) {
+            "classic" -> ColorPalettes.classic
+            else -> ColorPalettes.slate
+        }
+
         // --- Render wallpaper ---
         val metrics = applicationContext.resources.displayMetrics
         val bitmap: Bitmap = WallpaperRenderer.generateBitmap(
@@ -38,10 +47,8 @@ class DailyWallpaperWorker(
             metrics.heightPixels,
             totalDays,
             ratingsMap,
-            ColorPalettes.slate
+            palette
         )
-        sendReminderNotification()
-
 
         val wallpaperManager = WallpaperManager.getInstance(applicationContext)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -53,7 +60,7 @@ class DailyWallpaperWorker(
             )
         }
 
-        // --- Notify user if today is unrated ---
+        // --- Notification if today not rated ---
         val todayKey = today.toString()
         val todayRating =
             RatingStore.getRating(applicationContext, todayKey)
@@ -81,10 +88,24 @@ class DailyWallpaperWorker(
             manager.createNotificationChannel(channel)
         }
 
+        // 🔑 Intent to open MainActivity
+        val intent = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("OPEN_RATING", true)
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            applicationContext,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification = NotificationCompat.Builder(applicationContext, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("How was your day?")
             .setContentText("Tap to reflect and rate today.")
+            .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .build()
 
