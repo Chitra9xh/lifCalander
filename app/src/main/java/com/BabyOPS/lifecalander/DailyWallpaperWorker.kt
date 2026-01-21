@@ -20,7 +20,6 @@ class DailyWallpaperWorker(
 
     override fun doWork(): Result {
 
-        // --- Date logic ---
         val startDate = DateEngine.getOrCreateStartDate(applicationContext)
         val totalDays = UserPreferences.getTotalDays(applicationContext)
 
@@ -34,20 +33,26 @@ class DailyWallpaperWorker(
                 RatingStore.getRating(applicationContext, date.toString())
         }
 
-        // --- Palette ---
         val palette = when (UserPreferences.getPalette(applicationContext)) {
             "classic" -> ColorPalettes.classic
             else -> ColorPalettes.slate
         }
 
-        // --- Render wallpaper ---
+        val renderConfig = RenderConfig(
+            gridShape = UserPreferences.getGridShape(applicationContext),
+            gridMetrics = UserPreferences
+                .getGridDensity(applicationContext)
+                .toMetrics()
+        )
+
         val metrics = applicationContext.resources.displayMetrics
         val bitmap: Bitmap = WallpaperRenderer.generateBitmap(
             metrics.widthPixels,
             metrics.heightPixels,
             totalDays,
             ratingsMap,
-            palette
+            palette,
+            renderConfig
         )
 
         val wallpaperManager = WallpaperManager.getInstance(applicationContext)
@@ -60,7 +65,6 @@ class DailyWallpaperWorker(
             )
         }
 
-        // --- Notification if today not rated ---
         val todayKey = today.toString()
         val todayRating =
             RatingStore.getRating(applicationContext, todayKey)
@@ -88,7 +92,6 @@ class DailyWallpaperWorker(
             manager.createNotificationChannel(channel)
         }
 
-        // 🔑 Intent to open MainActivity
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("OPEN_RATING", true)

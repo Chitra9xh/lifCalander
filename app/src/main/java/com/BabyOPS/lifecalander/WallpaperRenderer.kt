@@ -13,13 +13,14 @@ object WallpaperRenderer {
         height: Int,
         totalUnits: Int,
         ratings: Map<Int, Int>,
-        palette: ColorPalette
+        palette: ColorPalette,
+        config: RenderConfig
     ): Bitmap {
 
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
-        // BACKGROUND — MUST COME FROM PALETTE
+        // Background
         canvas.drawColor(palette.background)
 
         val aspectRatio = width.toFloat() / height.toFloat()
@@ -35,8 +36,8 @@ object WallpaperRenderer {
             availableHeight / rows
         )
 
-        val radius = cellSize * 0.35f
-        val spacing = cellSize
+        val radius = cellSize * config.gridMetrics.sizeFactor
+        val spacing = cellSize * config.gridMetrics.spacingFactor
 
         val gridWidth = columns * spacing
         val gridHeight = rows * spacing
@@ -49,6 +50,22 @@ object WallpaperRenderer {
             strokeWidth = radius * 0.15f
         }
 
+        fun drawCell(cx: Float, cy: Float) {
+            when (config.gridShape) {
+                GridShape.CIRCLE ->
+                    canvas.drawCircle(cx, cy, radius, paint)
+
+                GridShape.SQUARE ->
+                    canvas.drawRect(
+                        cx - radius,
+                        cy - radius,
+                        cx + radius,
+                        cy + radius,
+                        paint
+                    )
+            }
+        }
+
         for (i in 0 until totalUnits) {
             val row = i / columns
             val col = i % columns
@@ -58,17 +75,15 @@ object WallpaperRenderer {
 
             val rating = ratings[i] ?: 0
 
-            // Filled circle (rated day)
             if (rating > 0) {
                 paint.style = Paint.Style.FILL
                 paint.color = palette.ratings[rating] ?: palette.outline
-                canvas.drawCircle(cx, cy, radius, paint)
+                drawCell(cx, cy)
             }
 
-            // Outline circle
             paint.style = Paint.Style.STROKE
             paint.color = palette.outline
-            canvas.drawCircle(cx, cy, radius, paint)
+            drawCell(cx, cy)
         }
 
         return bitmap
